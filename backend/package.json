@@ -1,0 +1,17 @@
+{
+  "name": "valkiric-backend",
+  "version": "1.0.0",
+  "description": "Backend Node.js/Express con PostgreSQL para Valkiric Mobile",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "setup-db": "node setup_db.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "pg": "^8.11.5"
+  }
+}
