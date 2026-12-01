@@ -16,6 +16,24 @@ app.use((req, res, next) => {
   next();
 });
 
+// 0. Ruta Raíz Mensaje de Bienvenida
+app.get('/', (req, res) => {
+  res.json({
+    status: 'ok',
+    message: 'Servidor API Valkiric Mobile activo en Vercel & Supabase',
+    endpoints: {
+      health: '/api/health',
+      products: '/api/products',
+      login: 'POST /api/auth/login',
+      orders: 'POST /api/orders'
+    }
+  });
+});
+
+app.get('/api', (req, res) => {
+  res.json({ status: 'ok', message: 'API Valkiric Mobile activo en Vercel' });
+});
+
 // 1. Health check
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', message: 'API Valkiric Mobile conectada a PostgreSQL (Optimizado & Asegurado)' });
