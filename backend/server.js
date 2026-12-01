@@ -4,11 +4,17 @@ const bcrypt = require('bcryptjs');
 const pool = require('./db');
 require('dotenv').config();
 
+const path = require('path');
+
 const app = express();
 const PORT = process.env.PORT || 3000;
 
 app.use(cors());
 app.use(express.json());
+
+// Servir la PWA Web estática de Flutter
+const publicPath = path.join(__dirname, 'public');
+app.use(express.static(publicPath));
 
 // Log de solicitudes HTTP
 app.use((req, res, next) => {
@@ -16,16 +22,20 @@ app.use((req, res, next) => {
   next();
 });
 
-// 0. Ruta Raíz Mensaje de Bienvenida
+// 0. Ruta Raíz (Servir PWA Web o Mensaje de Bienvenida)
 app.get('/', (req, res) => {
-  res.json({
-    status: 'ok',
-    message: 'Servidor API Valkiric Mobile activo en Vercel & Supabase',
-    endpoints: {
-      health: '/api/health',
-      products: '/api/products',
-      login: 'POST /api/auth/login',
-      orders: 'POST /api/orders'
+  res.sendFile(path.join(publicPath, 'index.html'), (err) => {
+    if (err) {
+      res.json({
+        status: 'ok',
+        message: 'Servidor API Valkiric Mobile activo en Vercel & Supabase',
+        endpoints: {
+          health: '/api/health',
+          products: '/api/products',
+          login: 'POST /api/auth/login',
+          orders: 'POST /api/orders'
+        }
+      });
     }
   });
 });

@@ -1,9 +1,8 @@
-import 'dart:io' show Platform;
-import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class ApiConfig {
   static const String _prefKey = 'valkiric_custom_api_url';
+  static const String _productionUrl = 'https://valkiric-mobile.vercel.app/api';
   static String _customBaseUrl = '';
 
   /// Carga la URL personalizada previa almacenada en SharedPreferences al arrancar
@@ -17,24 +16,12 @@ class ApiConfig {
     } catch (_) {}
   }
 
-  /// Retorna la URL base activa para conectar con el backend de PostgreSQL
+  /// Retorna la URL base activa para conectar con la API en Vercel & Supabase
   static String get baseUrl {
     if (_customBaseUrl.isNotEmpty) {
       return _customBaseUrl;
     }
-
-    if (kIsWeb) {
-      return 'http://localhost:3000/api';
-    }
-
-    try {
-      if (Platform.isAndroid) {
-        // IP por defecto para conectarse desde el emulador Android a localhost del host
-        return 'http://10.0.2.2:3000/api';
-      }
-    } catch (_) {}
-
-    return 'http://localhost:3000/api';
+    return _productionUrl;
   }
 
   /// Permite cambiar la URL base en tiempo de ejecución y la persiste localmente
