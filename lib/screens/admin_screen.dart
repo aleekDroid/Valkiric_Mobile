@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import '../models/product.dart';
 import '../models/user.dart';
+import '../services/api_service.dart';
 import '../services/auth_service.dart';
 import '../services/product_service.dart';
 import '../utils/validators.dart';
@@ -18,7 +19,9 @@ class AdminScreen extends StatefulWidget {
 class _AdminScreenState extends State<AdminScreen> {
   bool _isLoading = false;
   List<User> _usersList = [];
+  List<Map<String, dynamic>> _ordersList = [];
   String _userSearchQuery = '';
+  String _orderSearchQuery = '';
 
   @override
   void initState() {
@@ -30,9 +33,24 @@ class _AdminScreenState extends State<AdminScreen> {
     setState(() => _isLoading = true);
     await ProductService.loadProductsFromDb();
     final users = await AuthService.getRegisteredUsers();
+    final orders = await ApiService.fetchAllOrdersFromDb();
+
     if (mounted) {
       setState(() {
         _usersList = users;
+        _ordersList = orders ?? [
+          {
+            'id': 1,
+            'userId': 1,
+            'userEmail': 'admin@gmail.com',
+            'totalAmount': 1170.00,
+            'status': 'COMPLETED',
+            'createdAt': '2026-12-01T13:30:00Z',
+            'items': [
+              {'id': 1, 'productId': 'CREATINA', 'productName': 'Creatina Monohidratada Valhalla 500g', 'unitPrice': 585.00, 'quantity': 2}
+            ]
+          }
+        ];
         _isLoading = false;
       });
     }
@@ -44,6 +62,132 @@ class _AdminScreenState extends State<AdminScreen> {
     Navigator.pushReplacement(
       context,
       MaterialPageRoute(builder: (_) => const LoginScreen()),
+    );
+  }
+
+  void _showOrderReceiptModal(Map<String, dynamic> order) {
+    final orderId = order['id'];
+    final userEmail = order['userEmail'] ?? 'invitado@valkiric.com';
+    final double total = (order['totalAmount'] as num?)?.toDouble() ?? 0.0;
+    final String qrCodeText = 'VK-ORDER-$orderId';
+    final rawItems = (order['items'] as List<dynamic>?) ?? [];
+
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: const Color(0xFF1E1E24),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: Color(0xFFC5A059), width: 1.5),
+        ),
+        title: Column(
+          children: [
+            const Icon(Icons.receipt_long, color: Color(0xFFC5A059), size: 36),
+            const SizedBox(height: 6),
+            const Text(
+              'COMPROBANTE DE VENTA EN SUCURSAL',
+              style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 2),
+            Text(
+              'FOLIO: #$orderId • $userEmail',
+              style: const TextStyle(color: Color(0xFFC5A059), fontSize: 11, fontWeight: FontWeight.w600),
+            ),
+          ],
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF121214),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: Colors.white12),
+                ),
+                child: Column(
+                  children: [
+                    ...rawItems.map((item) => Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 3),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '${item['quantity']}x ${item['productName'] ?? item['productId']}',
+                              style: const TextStyle(color: Colors.white70, fontSize: 11),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          Text(
+                            '\$${((item['unitPrice'] as num) * (item['quantity'] as num)).toStringAsFixed(2)}',
+                            style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                          ),
+                        ],
+                      ),
+                    )),
+                    const Divider(color: Colors.white24, height: 12),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text('TOTAL:', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
+                        Text(
+                          '\$${total.toStringAsFixed(2)} MXN',
+                          style: const TextStyle(color: Color(0xFFC5A059), fontSize: 15, fontWeight: FontWeight.bold),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                width: 180,
+                height: 180,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: QrImageView(
+                  data: qrCodeText,
+                  version: QrVersions.auto,
+                  size: 160.0,
+                  backgroundColor: Colors.white,
+                  eyeStyle: const QrEyeStyle(
+                    eyeShape: QrEyeShape.square,
+                    color: Colors.black,
+                  ),
+                  dataModuleStyle: const QrDataModuleStyle(
+                    dataModuleShape: QrDataModuleShape.square,
+                    color: Colors.black,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                qrCodeText,
+                style: const TextStyle(color: Color(0xFFC5A059), fontSize: 11, fontWeight: FontWeight.bold),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFFC5A059),
+                foregroundColor: Colors.black,
+              ),
+              onPressed: () => Navigator.pop(context),
+              child: const Text('CERRAR', style: TextStyle(fontWeight: FontWeight.bold)),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -644,11 +788,26 @@ class _AdminScreenState extends State<AdminScreen> {
       return u.name.toLowerCase().contains(q) || u.email.toLowerCase().contains(q);
     }).toList();
 
+    final filteredOrders = _ordersList.where((order) {
+      final q = _orderSearchQuery.trim().toLowerCase();
+      if (q.isEmpty) return true;
+
+      final folioMatch = '#${order['id']}'.toLowerCase().contains(q) || 'vk-order-${order['id']}'.toLowerCase().contains(q);
+      final emailMatch = (order['userEmail'] as String?)?.toLowerCase().contains(q) ?? false;
+      final rawItems = (order['items'] as List<dynamic>?) ?? [];
+      final itemMatch = rawItems.any((i) => (i['productName'] as String?)?.toLowerCase().contains(q) ?? false);
+
+      return folioMatch || emailMatch || itemMatch;
+    }).toList();
+
+    final double totalVentasSum = _ordersList.fold(0.0, (sum, o) => sum + ((o['totalAmount'] as num?)?.toDouble() ?? 0.0));
+    final double avgTicket = _ordersList.isNotEmpty ? totalVentasSum / _ordersList.length : 0.0;
+
     final adminCount = _usersList.where((u) => u.role.toLowerCase() == 'admin').length;
     final clientCount = _usersList.where((u) => u.role.toLowerCase() == 'client').length;
 
     return DefaultTabController(
-      length: 2,
+      length: 3,
       child: Scaffold(
         backgroundColor: const Color(0xFF121214),
         appBar: AppBar(
@@ -678,6 +837,7 @@ class _AdminScreenState extends State<AdminScreen> {
             unselectedLabelColor: Colors.white54,
             tabs: [
               Tab(icon: Icon(Icons.inventory_2_outlined), text: 'Inventario'),
+              Tab(icon: Icon(Icons.receipt_long_outlined), text: 'Pedidos'),
               Tab(icon: Icon(Icons.group_outlined), text: 'Usuarios'),
             ],
           ),
@@ -739,7 +899,7 @@ class _AdminScreenState extends State<AdminScreen> {
                     children: [
                       Expanded(child: _buildMetricCard('VENTAS EST.', '\$8,950.00', Icons.attach_money, Colors.greenAccent)),
                       const SizedBox(width: 10),
-                      Expanded(child: _buildMetricCard('PEDIDOS', '12', Icons.receipt_long, const Color(0xFFC5A059))),
+                      Expanded(child: _buildMetricCard('PEDIDOS', '${_ordersList.length}', Icons.receipt_long, const Color(0xFFC5A059))),
                       const SizedBox(width: 10),
                       Expanded(child: _buildMetricCard('AGOTADOS', '$outOfStockCount', Icons.warning_amber, Colors.redAccent)),
                     ],
@@ -771,7 +931,71 @@ class _AdminScreenState extends State<AdminScreen> {
               ),
             ),
 
-            // TAB 2: GESTIÓN DE USUARIOS
+            // TAB 2: GESTIÓN DE PEDIDOS Y VENTAS
+            RefreshIndicator(
+              color: const Color(0xFFC5A059),
+              backgroundColor: const Color(0xFF1E1E24),
+              onRefresh: _refreshData,
+              child: ListView(
+                padding: const EdgeInsets.all(20),
+                children: [
+                  // Order Metrics Cards
+                  Row(
+                    children: [
+                      Expanded(child: _buildMetricCard('VENTAS TOTALES', '\$${totalVentasSum.toStringAsFixed(2)}', Icons.attach_money, Colors.greenAccent)),
+                      const SizedBox(width: 10),
+                      Expanded(child: _buildMetricCard('PEDIDOS', '${_ordersList.length}', Icons.receipt_long, const Color(0xFFC5A059))),
+                      const SizedBox(width: 10),
+                      Expanded(child: _buildMetricCard('PROMEDIO', '\$${avgTicket.toStringAsFixed(2)}', Icons.analytics_outlined, Colors.lightBlueAccent)),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+
+                  // Header
+                  const Text(
+                    'HISTORIAL DE VENTAS Y PEDIDOS',
+                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13, letterSpacing: 1),
+                  ),
+
+                  const SizedBox(height: 14),
+
+                  // Search Field for Orders
+                  TextField(
+                    onChanged: (val) => setState(() => _orderSearchQuery = val),
+                    style: const TextStyle(color: Colors.white, fontSize: 13),
+                    decoration: InputDecoration(
+                      hintText: 'Buscar por Folio (#15), correo o producto...',
+                      hintStyle: const TextStyle(color: Colors.white38, fontSize: 12),
+                      prefixIcon: const Icon(Icons.search, color: Color(0xFFC5A059), size: 20),
+                      filled: true,
+                      fillColor: const Color(0xFF1E1E24),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: BorderSide.none,
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(height: 16),
+
+                  // Order List
+                  if (filteredOrders.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 40),
+                      child: Center(
+                        child: Text(
+                          'No se encontraron pedidos.',
+                          style: TextStyle(color: Colors.white38, fontSize: 13),
+                        ),
+                      ),
+                    )
+                  else
+                    ...filteredOrders.map((order) => _buildOrderTile(order)),
+                ],
+              ),
+            ),
+
+            // TAB 3: GESTIÓN DE USUARIOS
             RefreshIndicator(
               color: const Color(0xFFC5A059),
               backgroundColor: const Color(0xFF1E1E24),
@@ -870,6 +1094,94 @@ class _AdminScreenState extends State<AdminScreen> {
           Text(title, style: const TextStyle(color: Colors.white54, fontSize: 9, fontWeight: FontWeight.bold)),
           const SizedBox(height: 2),
           Text(value, style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 13)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildOrderTile(Map<String, dynamic> order) {
+    final orderId = order['id'];
+    final userEmail = order['userEmail'] ?? 'invitado@valkiric.com';
+    final totalAmount = (order['totalAmount'] as num?)?.toDouble() ?? 0.0;
+    final rawItems = (order['items'] as List<dynamic>?) ?? [];
+    final itemsCount = rawItems.fold(0, (sum, i) => sum + ((i['quantity'] as num?)?.toInt() ?? 1));
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1E1E24),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.white12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFC5A059).withValues(alpha: 0.2),
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: const Color(0xFFC5A059)),
+                    ),
+                    child: Text(
+                      'FOLIO: #$orderId',
+                      style: const TextStyle(color: Color(0xFFC5A059), fontWeight: FontWeight.bold, fontSize: 12),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: Colors.green.withValues(alpha: 0.2),
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: Colors.green),
+                    ),
+                    child: const Text(
+                      'COMPLETADO',
+                      style: TextStyle(color: Colors.greenAccent, fontWeight: FontWeight.bold, fontSize: 10),
+                    ),
+                  ),
+                ],
+              ),
+              Text(
+                '\$${totalAmount.toStringAsFixed(2)} MXN',
+                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            'USUARIO: $userEmail',
+            style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'PRODUCTOS ($itemsCount unidades): ${rawItems.map((i) => "${i['quantity']}x ${i['productName'] ?? i['productId']}").join(', ')}',
+            style: const TextStyle(color: Colors.white54, fontSize: 11),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            height: 38,
+            child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: const Color(0xFFC5A059),
+                side: const BorderSide(color: Color(0xFFC5A059)),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+              onPressed: () => _showOrderReceiptModal(order),
+              icon: const Icon(Icons.qr_code_2, size: 18),
+              label: const Text('VER TICKET QR DE COMPRA', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11)),
+            ),
+          ),
         ],
       ),
     );

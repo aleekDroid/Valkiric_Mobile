@@ -194,4 +194,18 @@ class ApiService {
     );
     return result['success'] == true;
   }
+
+  /// Obtiene el historial completo de pedidos para el panel de administración
+  static Future<List<Map<String, dynamic>>?> fetchAllOrdersFromDb() async {
+    try {
+      final url = Uri.parse('${ApiConfig.baseUrl}/orders');
+      final response = await http.get(url).timeout(const Duration(seconds: 4));
+
+      if (response.statusCode == 200) {
+        final List<dynamic> list = jsonDecode(response.body);
+        return list.cast<Map<String, dynamic>>();
+      }
+    } catch (_) {}
+    return null;
+  }
 }

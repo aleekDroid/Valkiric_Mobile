@@ -330,6 +330,57 @@ app.post('/api/orders', async (req, res) => {
   }
 });
 
+// 6. Consultar historial completo de pedidos (para Panel Administrador)
+app.get('/api/orders', async (req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT
+        o.id,
+        o.user_id AS "userId",
+        o.user_email AS "userEmail",
+        o.total_amount AS "totalAmount",
+        o.status,
+        o.created_at AS "createdAt",
+        COALESCE(
+          json_agg(
+            json_build_object(
+              'id', oi.id,
+              'productId', oi.product_id,
+              'productName', oi.product_name,
+              'unitPrice', oi.unit_price,
+              'quantity', oi.quantity
+            )
+          ) FILTER (WHERE oi.id IS NOT NULL), '[]'
+        ) AS items
+      FROM orders o
+      LEFT JOIN order_items oi ON o.id = oi.order_id
+      GROUP BY o.id
+      ORDER BY o.created_at DESC
+    `);
+
+    const formattedOrders = result.rows.map(row => ({
+      id: row.id,
+      userId: row.userId,
+      userEmail: row.userEmail || 'invitado@valkiric.com',
+      totalAmount: parseFloat(row.totalAmount),
+      status: row.status,
+      createdAt: row.createdAt,
+      items: row.items.map(item => ({
+        id: item.id,
+        productId: item.productId,
+        productName: item.productName,
+        unitPrice: parseFloat(item.unitPrice),
+        quantity: parseInt(item.quantity)
+      }))
+    }));
+
+    res.json(formattedOrders);
+  } catch (error) {
+    console.error('[Error in GET /api/orders]', error);
+    res.status(500).json({ success: false, message: 'Error al consultar historial de pedidos' });
+  }
+});
+
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`====================================================`);
   console.log(`Servidor Valkiric Backend (Asegurado) puerto ${PORT}`);
