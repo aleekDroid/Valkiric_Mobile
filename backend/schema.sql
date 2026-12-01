@@ -28,6 +28,7 @@ CREATE TABLE products (
     price NUMERIC(10, 2) NOT NULL,
     discount INT NOT NULL DEFAULT 0,
     description TEXT,
+    stock_quantity INT NOT NULL DEFAULT 15,
     in_stock BOOLEAN NOT NULL DEFAULT TRUE,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
@@ -72,13 +73,13 @@ VALUES
 ON CONFLICT (email) DO NOTHING;
 
 -- Catálogo Valkiric inicial
-INSERT INTO products (id, name, category, price, discount, description, in_stock) VALUES
-('CREATINA', 'Creatina Monohidratada Valhalla 500g', 'Fuerza & Rendimiento', 650.00, 10, '100% pura y micronizada para máxima absorción. Sin saborizantes ni aditivos.', TRUE),
-('PROTEINA', 'Proteína Hidrolizada Berserker 2kg', 'Proteínas & Masa', 1350.00, 0, 'Aislado de suero de leche de ultra rápida asimilación. 28g de proteína por porción.', TRUE),
-('PREWORKOUT', 'Pre-Workout RAGNAROK 300g', 'Energía Extrema', 580.00, 15, 'Fórmula cargada con beta-alanina, cafeína anhidra y citrulina para bombeos brutales.', FALSE),
-('SHAKER', 'Shaker Metálico Odín 750ml', 'Accesorios', 290.00, 0, 'Acero inoxidable térmico, antiderrame y libre de BPA.', TRUE),
-('CINTURON', 'Cinturón de Levantamiento Mjolnir 10mm', 'Accesorios & Powerlifting', 1100.00, 20, 'Cuero genuino de alta densidad con palanca de acero templado para máxima presión intraabdominal.', TRUE),
-('STRAPS', 'Straps de Agarre Sigurd (Par)', 'Accesorios & Powerlifting', 220.00, 0, 'Algodón reforzado con soporte de neopreno en muñeca para peso muerto pesado.', TRUE),
-('EAA', 'Aminoácidos Esenciales EAA Valkiria 400g', 'Recuperación & Intra-Entreno', 520.00, 5, 'Matriz completa de 9 aminoácidos esenciales con electrolitos para hidratación muscular.', TRUE),
-('MULTIVIT', 'Complejo Multivitamínico Asgard 90 Caps', 'Salud & Bienestar', 340.00, 0, 'Vitaminas, minerales de alta biodisponibilidad y antioxidantes para atletas de alto rendimiento.', TRUE)
+INSERT INTO products (id, name, category, price, discount, description, stock_quantity, in_stock) VALUES
+('CREATINA', 'Creatina Monohidratada Valhalla 500g', 'Fuerza & Rendimiento', 650.00, 10, '100% pura y micronizada para máxima absorción. Sin saborizantes ni aditivos.', 15, TRUE),
+('PROTEINA', 'Proteína Hidrolizada Berserker 2kg', 'Proteínas & Masa', 1350.00, 0, 'Aislado de suero de leche de ultra rápida asimilación. 28g de proteína por porción.', 8, TRUE),
+('PREWORKOUT', 'Pre-Workout RAGNAROK 300g', 'Energía Extrema', 580.00, 15, 'Fórmula cargada con beta-alanina, cafeína anhidra y citrulina para bombeos brutales.', 0, FALSE),
+('SHAKER', 'Shaker Metálico Odín 750ml', 'Accesorios', 290.00, 0, 'Acero inoxidable térmico, antiderrame y libre de BPA.', 25, TRUE),
+('CINTURON', 'Cinturón de Levantamiento Mjolnir 10mm', 'Accesorios & Powerlifting', 1100.00, 20, 'Cuero genuino de alta densidad con palanca de acero templado para máxima presión intraabdominal.', 5, TRUE),
+('STRAPS', 'Straps de Agarre Sigurd (Par)', 'Accesorios & Powerlifting', 220.00, 0, 'Algodón reforzado con soporte de neopreno en muñeca para peso muerto pesado.', 12, TRUE),
+('EAA', 'Aminoácidos Esenciales EAA Valkiria 400g', 'Recuperación & Intra-Entreno', 520.00, 5, 'Matriz completa de 9 aminoácidos esenciales con electrolitos para hidratación muscular.', 10, TRUE),
+('MULTIVIT', 'Complejo Multivitamínico Asgard 90 Caps', 'Salud & Bienestar', 340.00, 0, 'Vitaminas, minerales de alta biodisponibilidad y antioxidantes para atletas de alto rendimiento.', 20, TRUE)
 ON CONFLICT (id) DO NOTHING;

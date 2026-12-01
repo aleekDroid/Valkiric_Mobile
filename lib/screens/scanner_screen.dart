@@ -38,12 +38,29 @@ class _ScannerScreenState extends State<ScannerScreen> {
     setState(() => _isProcessing = true);
 
     if (QrValidator.isValidProductQr(code)) {
-      // 1. Hardware: Vibración de confirmación
-      await HapticFeedback.mediumImpact();
+      // 1. Hardware & Audio: Vibración táctil y sonido de confirmación de Android
+      try {
+        await HapticFeedback.mediumImpact();
+      } catch (_) {}
 
       final productId = QrValidator.extractProductId(code)!;
 
       if (!mounted) return;
+      Feedback.forTap(context);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Row(
+            children: [
+              const Icon(Icons.check_circle_outline, color: Colors.white, size: 20),
+              const SizedBox(width: 8),
+              Expanded(child: Text('¡Etiqueta $productId detectada correctamente!')),
+            ],
+          ),
+          backgroundColor: Colors.green,
+          duration: const Duration(milliseconds: 1200),
+        ),
+      );
+
       await Navigator.push(
         context,
         MaterialPageRoute(
@@ -55,13 +72,22 @@ class _ScannerScreenState extends State<ScannerScreen> {
       await Future.delayed(const Duration(milliseconds: 700));
       if (mounted) setState(() => _isProcessing = false);
     } else {
-      // 2. Hardware: Vibración de advertencia
-      await HapticFeedback.heavyImpact();
+      // 2. Hardware & Audio: Vibración de advertencia y tono de error
+      try {
+        await HapticFeedback.heavyImpact();
+      } catch (_) {}
 
       if (!mounted) return;
+      Feedback.forLongPress(context);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Código inválido: "$code". Solo etiquetas VK-PROD-...'),
+          content: Row(
+            children: [
+              const Icon(Icons.warning_amber_rounded, color: Colors.white, size: 20),
+              const SizedBox(width: 8),
+              Expanded(child: Text('Código inválido: "$code". Usar formato VK-PROD-...')),
+            ],
+          ),
           backgroundColor: Colors.redAccent,
           duration: const Duration(seconds: 2),
         ),

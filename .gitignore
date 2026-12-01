@@ -43,14 +43,19 @@ app.*.map.json
 node_modules/
 **/node_modules/
 
-# Reportes técnicos y documentos de práctica
-reporte_*.md
-reporte_practica_*.md
-*.report.md
-
-# Archivos de la IA, Prompts, Artefactos y Scratchpads
+# Reportes técnicos, artefactos y documentos de práctica ignorados para GitHub
+docs/
 .artifacts/
 *.artifact.md
+*.report.md
+reporte_*.md
+reporte_practica_*.md
+
+# Ignorar todos los archivos Markdown en la raíz excepto README.md
+/*.md
+!/README.md
+
+# Archivos de la IA, Prompts y Scratchpads
 *.prompt
 .aiexclude
 *.scratchpad

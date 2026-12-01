@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import '../models/product.dart';
 import '../models/user.dart';
 import '../services/auth_service.dart';
@@ -46,12 +47,104 @@ class _AdminScreenState extends State<AdminScreen> {
     );
   }
 
+  void _showProductQrDialog(Product prod) {
+    final qrData = 'VK-PROD-${prod.id}';
+
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: const Color(0xFF1E1E24),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: Color(0xFFC5A059), width: 1.5),
+        ),
+        title: Column(
+          children: [
+            const Icon(Icons.qr_code_2, color: Color(0xFFC5A059), size: 36),
+            const SizedBox(height: 6),
+            const Text(
+              'ETIQUETA OFICIAL VALKIRIC',
+              style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              prod.name,
+              style: const TextStyle(color: Colors.white70, fontSize: 12),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 220,
+              height: 220,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: QrImageView(
+                data: qrData,
+                version: QrVersions.auto,
+                size: 200.0,
+                backgroundColor: Colors.white,
+                eyeStyle: const QrEyeStyle(
+                  eyeShape: QrEyeShape.square,
+                  color: Colors.black,
+                ),
+                dataModuleStyle: const QrDataModuleStyle(
+                  dataModuleShape: QrDataModuleShape.square,
+                  color: Colors.black,
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: const Color(0xFF121214),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: const Color(0xFFC5A059)),
+              ),
+              child: Text(
+                qrData,
+                style: const TextStyle(color: Color(0xFFC5A059), fontSize: 12, fontWeight: FontWeight.bold, letterSpacing: 1),
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Apunta la cámara de la app hacia este código QR para escanearlo.',
+              style: TextStyle(color: Colors.white54, fontSize: 11),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+        actions: [
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFFC5A059),
+                foregroundColor: Colors.black,
+              ),
+              onPressed: () => Navigator.pop(context),
+              child: const Text('CERRAR', style: TextStyle(fontWeight: FontWeight.bold)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   void _showAddProductDialog() {
     final idController = TextEditingController();
     final nameController = TextEditingController();
     final categoryController = TextEditingController();
     final priceController = TextEditingController();
     final discountController = TextEditingController(text: '0');
+    final stockController = TextEditingController(text: '15');
     final descController = TextEditingController();
 
     showDialog(
@@ -72,7 +165,13 @@ class _AdminScreenState extends State<AdminScreen> {
               const SizedBox(height: 10),
               _buildDialogField(categoryController, 'Categoría'),
               const SizedBox(height: 10),
-              _buildDialogField(priceController, 'Precio (\$ MXN)', keyboardType: TextInputType.number),
+              Row(
+                children: [
+                  Expanded(child: _buildDialogField(priceController, 'Precio (\$ MXN)', keyboardType: TextInputType.number)),
+                  const SizedBox(width: 8),
+                  Expanded(child: _buildDialogField(stockController, 'Stock Inicial', keyboardType: TextInputType.number)),
+                ],
+              ),
               const SizedBox(height: 10),
               _buildDialogField(discountController, 'Descuento %', keyboardType: TextInputType.number),
               const SizedBox(height: 10),
@@ -90,12 +189,13 @@ class _AdminScreenState extends State<AdminScreen> {
               backgroundColor: const Color(0xFFC5A059),
               foregroundColor: Colors.black,
             ),
-            onPressed: () {
+            onPressed: () async {
               final id = idController.text.trim().toUpperCase();
               final name = nameController.text.trim();
               final category = categoryController.text.trim();
               final price = double.tryParse(priceController.text.trim()) ?? 0.0;
               final discount = int.tryParse(discountController.text.trim()) ?? 0;
+              final stock = int.tryParse(stockController.text.trim()) ?? 15;
               final desc = descController.text.trim();
 
               if (id.isEmpty || name.isEmpty || price <= 0) {
@@ -115,16 +215,20 @@ class _AdminScreenState extends State<AdminScreen> {
                 price: price,
                 discount: discount,
                 description: desc,
-                inStock: true,
+                stockQuantity: stock,
+                inStock: stock > 0,
               );
 
-              ProductService.getAllProducts().add(newProd);
+              await ProductService.updateProduct(newProd);
+
+              if (!context.mounted) return;
+              final messenger = ScaffoldMessenger.of(context);
               Navigator.pop(context);
               setState(() {});
 
-              ScaffoldMessenger.of(context).showSnackBar(
+              messenger.showSnackBar(
                 SnackBar(
-                  content: Text('Producto "$name" registrado exitosamente'),
+                  content: Text('Producto "$name" registrado exitosamente ($stock un. en stock)'),
                   backgroundColor: Colors.green,
                 ),
               );
@@ -132,6 +236,217 @@ class _AdminScreenState extends State<AdminScreen> {
             child: const Text('Guardar'),
           ),
         ],
+      ),
+    );
+  }
+
+  void _showEditProductDialog(Product prod) {
+    final nameController = TextEditingController(text: prod.name);
+    final categoryController = TextEditingController(text: prod.category);
+    final priceController = TextEditingController(text: prod.price.toStringAsFixed(2));
+    final discountController = TextEditingController(text: prod.discount.toString());
+    final stockController = TextEditingController(text: prod.stockQuantity.toString());
+    final descController = TextEditingController(text: prod.description);
+    bool inStockVal = prod.inStock;
+
+    showDialog(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          backgroundColor: const Color(0xFF1E1E24),
+          title: Row(
+            children: [
+              const Icon(Icons.edit_note, color: Color(0xFFC5A059), size: 24),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'EDITAR INVENTARIO (${prod.id})',
+                  style: const TextStyle(color: Color(0xFFC5A059), fontSize: 14, fontWeight: FontWeight.bold),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Botón Generar / Ver Código QR
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF26262E),
+                    foregroundColor: const Color(0xFFC5A059),
+                    side: const BorderSide(color: Color(0xFFC5A059)),
+                    minimumSize: const Size(double.infinity, 42),
+                  ),
+                  onPressed: () {
+                    final nav = Navigator.of(context);
+                    nav.pop();
+                    Future.microtask(() {
+                      if (mounted) _showProductQrDialog(prod);
+                    });
+                  },
+                  icon: const Icon(Icons.qr_code_2, size: 20),
+                  label: const Text('VER CÓDIGO QR ESCANEABLE', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                ),
+                const SizedBox(height: 14),
+
+                _buildDialogField(nameController, 'Nombre del Producto'),
+                const SizedBox(height: 10),
+                _buildDialogField(categoryController, 'Categoría'),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(child: _buildDialogField(priceController, 'Precio (\$ MXN)', keyboardType: TextInputType.number)),
+                    const SizedBox(width: 8),
+                    Expanded(child: _buildDialogField(discountController, 'Descuento %', keyboardType: TextInputType.number)),
+                  ],
+                ),
+                const SizedBox(height: 12),
+
+                // Control del Stock Total
+                const Text(
+                  'UNIDADES EN STOCK EN INVENTARIO:',
+                  style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF121214),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: Colors.white12),
+                  ),
+                  child: Row(
+                    children: [
+                      IconButton(
+                        icon: const Icon(Icons.remove_circle_outline, color: Colors.white70, size: 22),
+                        onPressed: () {
+                          final current = int.tryParse(stockController.text.trim()) ?? 0;
+                          if (current > 0) {
+                            final next = current - 1;
+                            stockController.text = next.toString();
+                            setDialogState(() {
+                              if (next == 0) inStockVal = false;
+                            });
+                          }
+                        },
+                      ),
+                      Expanded(
+                        child: TextField(
+                          controller: stockController,
+                          keyboardType: TextInputType.number,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: Color(0xFFC5A059), fontWeight: FontWeight.bold, fontSize: 18),
+                          decoration: const InputDecoration(border: InputBorder.none),
+                          onChanged: (val) {
+                            final n = int.tryParse(val.trim()) ?? 0;
+                            setDialogState(() {
+                              inStockVal = n > 0;
+                            });
+                          },
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.add_circle_outline, color: Color(0xFFC5A059), size: 22),
+                        onPressed: () {
+                          final current = int.tryParse(stockController.text.trim()) ?? 0;
+                          final next = current + 1;
+                          stockController.text = next.toString();
+                          setDialogState(() {
+                            inStockVal = true;
+                          });
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text('DISPONIBLE EN TIENDA:', style: TextStyle(color: Colors.white70, fontSize: 12)),
+                    Switch(
+                      value: inStockVal,
+                      activeThumbColor: const Color(0xFFC5A059),
+                      onChanged: (val) {
+                        setDialogState(() {
+                          inStockVal = val;
+                          if (!val) {
+                            stockController.text = '0';
+                          } else if ((int.tryParse(stockController.text.trim()) ?? 0) == 0) {
+                            stockController.text = '15';
+                          }
+                        });
+                      },
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                _buildDialogField(descController, 'Descripción'),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancelar', style: TextStyle(color: Colors.white54)),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFFC5A059),
+                foregroundColor: Colors.black,
+              ),
+              onPressed: () async {
+                final name = nameController.text.trim();
+                final category = categoryController.text.trim();
+                final price = double.tryParse(priceController.text.trim()) ?? prod.price;
+                final discount = int.tryParse(discountController.text.trim()) ?? prod.discount;
+                final stock = int.tryParse(stockController.text.trim()) ?? 0;
+                final desc = descController.text.trim();
+
+                if (name.isEmpty || price <= 0) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Por favor ingresa un nombre y precio válido (>0)'),
+                      backgroundColor: Colors.redAccent,
+                    ),
+                  );
+                  return;
+                }
+
+                final updatedProd = Product(
+                  id: prod.id,
+                  name: name,
+                  category: category.isEmpty ? prod.category : category,
+                  price: price,
+                  discount: discount,
+                  description: desc,
+                  stockQuantity: stock,
+                  inStock: inStockVal && stock > 0,
+                );
+
+                final nav = Navigator.of(context);
+                final messenger = ScaffoldMessenger.of(context);
+
+                await ProductService.updateProduct(updatedProd);
+
+                nav.pop();
+                if (mounted) setState(() {});
+
+                messenger.showSnackBar(
+                  SnackBar(
+                    content: Text('Inventario de "${updatedProd.name}" actualizado ($stock un. en stock)'),
+                    backgroundColor: Colors.green,
+                  ),
+                );
+              },
+              child: const Text('Guardar Cambios'),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -569,6 +884,7 @@ class _AdminScreenState extends State<AdminScreen> {
         border: Border.all(color: prod.inStock ? Colors.white12 : Colors.redAccent.withValues(alpha: 0.5)),
       ),
       child: ListTile(
+        onTap: () => _showEditProductDialog(prod),
         leading: CircleAvatar(
           backgroundColor: const Color(0xFF26262E),
           child: Text(
@@ -581,24 +897,44 @@ class _AdminScreenState extends State<AdminScreen> {
           style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600),
         ),
         subtitle: Text(
-          '${prod.category} • \$${prod.price} MXN',
-          style: const TextStyle(color: Colors.white54, fontSize: 11),
+          '${prod.category} • \$${prod.price} MXN • Stock: ${prod.stockQuantity} un.',
+          style: TextStyle(
+            color: prod.inStock ? Colors.white54 : Colors.redAccent,
+            fontSize: 11,
+          ),
         ),
-        trailing: Switch(
-          value: prod.inStock,
-          activeThumbColor: const Color(0xFFC5A059),
-          onChanged: (val) {
-            setState(() {
-              prod.inStock = val;
-            });
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text('Stock de "${prod.name}" actualizado a ${val ? "Disponible" : "Agotado"}'),
-                duration: const Duration(seconds: 1),
-                backgroundColor: val ? Colors.green : Colors.redAccent,
-              ),
-            );
-          },
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              icon: const Icon(Icons.qr_code_2, color: Color(0xFFC5A059), size: 22),
+              onPressed: () => _showProductQrDialog(prod),
+              tooltip: 'Ver Código QR escaneable',
+            ),
+            IconButton(
+              icon: const Icon(Icons.edit, color: Colors.white54, size: 20),
+              onPressed: () => _showEditProductDialog(prod),
+              tooltip: 'Editar inventario',
+            ),
+            Switch(
+              value: prod.inStock,
+              activeThumbColor: const Color(0xFFC5A059),
+              onChanged: (val) async {
+                setState(() {
+                  prod.inStock = val;
+                });
+                await ProductService.updateProduct(prod);
+                if (!mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('Stock de "${prod.name}" actualizado a ${val ? "Disponible (${prod.stockQuantity} un.)" : "Agotado"}'),
+                    duration: const Duration(seconds: 1),
+                    backgroundColor: val ? Colors.green : Colors.redAccent,
+                  ),
+                );
+              },
+            ),
+          ],
         ),
       ),
     );

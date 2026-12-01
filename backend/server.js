@@ -80,6 +80,7 @@ app.get('/api/products', async (req, res) => {
       const price = parseFloat(row.price);
       const discount = parseInt(row.discount) || 0;
       const finalPrice = price * (1 - discount / 100);
+      const stockQty = row.stock_quantity !== undefined ? parseInt(row.stock_quantity) : 15;
 
       return {
         id: row.id,
@@ -88,7 +89,8 @@ app.get('/api/products', async (req, res) => {
         price: price,
         discount: discount,
         description: row.description,
-        inStock: row.in_stock,
+        stockQuantity: stockQty,
+        inStock: stockQty > 0 && row.in_stock !== false,
         finalPrice: finalPrice
       };
     });
@@ -118,6 +120,7 @@ app.get('/api/products/:id', async (req, res) => {
     const price = parseFloat(row.price);
     const discount = parseInt(row.discount) || 0;
     const finalPrice = price * (1 - discount / 100);
+    const stockQty = row.stock_quantity !== undefined ? parseInt(row.stock_quantity) : 15;
 
     res.json({
       id: row.id,
@@ -126,12 +129,61 @@ app.get('/api/products/:id', async (req, res) => {
       price: price,
       discount: discount,
       description: row.description,
-      inStock: row.in_stock,
+      stockQuantity: stockQty,
+      inStock: stockQty > 0 && row.in_stock !== false,
       finalPrice: finalPrice
     });
   } catch (error) {
     console.error('[Error in /api/products/:id]', error);
     res.status(500).json({ success: false, message: 'Error al consultar producto' });
+  }
+});
+
+// 4.1 Actualizar producto e inventario desde panel de administración
+app.put('/api/products/:id', async (req, res) => {
+  const productId = req.params.id;
+  const { name, price, discount, description, stockQuantity, inStock } = req.body;
+
+  try {
+    const stockQty = stockQuantity !== undefined ? parseInt(stockQuantity) : 15;
+    const isAvailable = inStock !== undefined ? Boolean(inStock) : stockQty > 0;
+
+    const result = await pool.query(
+      `UPDATE products
+       SET name = COALESCE($1, name),
+           price = COALESCE($2, price),
+           discount = COALESCE($3, discount),
+           description = COALESCE($4, description),
+           stock_quantity = $5,
+           in_stock = $6
+       WHERE UPPER(id) = UPPER($7)
+       RETURNING *`,
+      [name, price, discount, description, stockQty, isAvailable, productId.trim()]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Producto no encontrado' });
+    }
+
+    const row = result.rows[0];
+    console.log(`[Admin Update] Producto "${row.id}" actualizado. Stock: ${row.stock_quantity}`);
+
+    return res.json({
+      success: true,
+      message: 'Producto e inventario actualizados con éxito',
+      product: {
+        id: row.id,
+        name: row.name,
+        price: parseFloat(row.price),
+        discount: parseInt(row.discount) || 0,
+        description: row.description,
+        stockQuantity: parseInt(row.stock_quantity),
+        inStock: row.in_stock
+      }
+    });
+  } catch (error) {
+    console.error('[Error in PUT /api/products/:id]', error);
+    res.status(500).json({ success: false, message: 'Error al actualizar producto en PostgreSQL' });
   }
 });
 
@@ -167,22 +219,32 @@ app.post('/api/orders', async (req, res) => {
 
     await client.query('BEGIN');
 
-    // 5.2 Recálculo de Precios en Servidor (Anti-Fraude DEF-02)
+    // 5.2 Recálculo de Precios y Validación de Inventario en Servidor (Anti-Fraude DEF-02)
     let calculatedTotal = 0.0;
     const verifiedItems = [];
 
     for (const item of items) {
-      const prodRes = await client.query('SELECT id, name, price, discount FROM products WHERE id = $1', [item.productId]);
+      const prodRes = await client.query('SELECT id, name, price, discount, stock_quantity FROM products WHERE id = $1', [item.productId]);
       if (prodRes.rows.length === 0) {
         await client.query('ROLLBACK');
         return res.status(400).json({ success: false, message: `El producto "${item.productId}" no existe en el catálogo` });
       }
 
       const prod = prodRes.rows[0];
+      const qty = parseInt(item.quantity) || 1;
+      const currentStock = prod.stock_quantity !== undefined ? parseInt(prod.stock_quantity) : 15;
+
+      if (qty > currentStock) {
+        await client.query('ROLLBACK');
+        return res.status(400).json({
+          success: false,
+          message: `Stock insuficiente para "${prod.name}". Disponibles: ${currentStock}`
+        });
+      }
+
       const basePrice = parseFloat(prod.price);
       const discount = parseInt(prod.discount) || 0;
       const officialUnitPrice = basePrice * (1 - discount / 100);
-      const qty = parseInt(item.quantity) || 1;
 
       calculatedTotal += officialUnitPrice * qty;
       verifiedItems.push({
@@ -202,12 +264,21 @@ app.post('/api/orders', async (req, res) => {
 
     const orderId = orderRes.rows[0].id;
 
-    // 5.4 Inserción en tabla order_items
+    // 5.4 Inserción en tabla order_items y Descuento de Inventario en PostgreSQL
     for (const item of verifiedItems) {
       await client.query(
         `INSERT INTO order_items (order_id, product_id, product_name, unit_price, quantity)
          VALUES ($1, $2, $3, $4, $5)`,
         [orderId, item.productId, item.productName, item.unitPrice, item.quantity]
+      );
+
+      // Descontar del inventario en PostgreSQL
+      await client.query(
+        `UPDATE products
+         SET stock_quantity = GREATEST(0, stock_quantity - $1),
+             in_stock = (GREATEST(0, stock_quantity - $1) > 0)
+         WHERE id = $2`,
+        [item.quantity, item.productId]
       );
     }
 
@@ -237,3 +308,5 @@ app.listen(PORT, '0.0.0.0', () => {
   console.log(`API accesible en http://localhost:${PORT}/api`);
   console.log(`====================================================`);
 });
+
+module.exports = app;

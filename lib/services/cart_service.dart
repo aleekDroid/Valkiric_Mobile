@@ -53,17 +53,63 @@ class CartService {
     await prefs.setString(_cacheKey, jsonEncode(rawList));
   }
 
-  /// Agrega un producto al pedido y persiste en almacenamiento
-  static Future<void> addProduct(Product product) async {
+  /// Agrega un producto al pedido con validación de stock
+  static Future<Map<String, dynamic>> addProduct(Product product, {int quantity = 1}) async {
     final existingIndex = _items.indexWhere((item) => item.product.id == product.id);
+    final currentInCart = existingIndex >= 0 ? _items[existingIndex].quantity : 0;
+    final targetQuantity = currentInCart + quantity;
+
+    if (targetQuantity > product.stockQuantity) {
+      final availableToAdd = product.stockQuantity - currentInCart;
+      return {
+        'success': false,
+        'message': availableToAdd > 0
+            ? 'Solo puedes agregar $availableToAdd unidades más (Stock: ${product.stockQuantity})'
+            : 'Ya tienes el límite en el carrito (Stock: ${product.stockQuantity})',
+      };
+    }
 
     if (existingIndex >= 0) {
-      _items[existingIndex].quantity++;
+      _items[existingIndex].quantity = targetQuantity;
     } else {
-      _items.add(CartItem(product: product, quantity: 1));
+      _items.add(CartItem(product: product, quantity: quantity));
     }
 
     await _saveToCache();
+    return {
+      'success': true,
+      'message': '${quantity}x ${product.name} agregado al pedido',
+    };
+  }
+
+  /// Modifica la cantidad de un ítem existente en el carrito
+  static Future<Map<String, dynamic>> updateQuantity(String productId, int newQuantity) async {
+    final index = _items.indexWhere((item) => item.product.id == productId);
+    if (index < 0) return {'success': false, 'message': 'Ítem no encontrado'};
+
+    final item = _items[index];
+
+    if (newQuantity <= 0) {
+      await removeProduct(productId);
+      return {'success': true, 'message': 'Eliminado del pedido'};
+    }
+
+    if (newQuantity > item.product.stockQuantity) {
+      return {
+        'success': false,
+        'message': 'Límite de stock alcanzado (${item.product.stockQuantity} unidades)',
+      };
+    }
+
+    item.quantity = newQuantity;
+    await _saveToCache();
+    return {'success': true, 'message': 'Cantidad actualizada'};
+  }
+
+  /// Retorna la cantidad que el usuario ya tiene en su carrito para un producto
+  static int getQuantityInCart(String productId) {
+    final index = _items.indexWhere((item) => item.product.id == productId);
+    return index >= 0 ? _items[index].quantity : 0;
   }
 
   /// Elimina un producto del pedido
@@ -84,9 +130,14 @@ class CartService {
     return _items.fold(0.0, (sum, item) => sum + (item.product.finalPrice * item.quantity));
   }
 
-  /// Finaliza el pedido enviando la información a PostgreSQL
-  static Future<bool> checkout(User? user) async {
-    if (_items.isEmpty) return false;
+  /// Finaliza el pedido retornando el resultado detallado (orderId, total, lista de ítems)
+  static Future<Map<String, dynamic>> checkoutWithDetails(User? user) async {
+    if (_items.isEmpty) {
+      return {'success': false, 'message': 'El carrito está vacío'};
+    }
+
+    final List<CartItem> currentSnapshot = List.from(_items);
+    final double total = getTotalPrice();
 
     final itemsPayload = _items.map((item) => {
       'productId': item.product.id,
@@ -95,17 +146,27 @@ class CartService {
       'quantity': item.quantity,
     }).toList();
 
-    final double total = getTotalPrice();
-
-    final bool success = await ApiService.sendOrderToDb(
+    final result = await ApiService.sendOrderToDbDetailed(
       userId: user?.id,
       userEmail: user?.email ?? 'invitado@valkiric.com',
       items: itemsPayload,
       totalAmount: total,
     );
 
-    // Vaciamos el carrito tras procesar
     await clearCart();
-    return success;
+
+    return {
+      'success': result['success'] == true,
+      'orderId': result['orderId'] ?? 'TEMP_${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}',
+      'items': currentSnapshot,
+      'total': total,
+      'isOffline': result['success'] != true,
+    };
+  }
+
+  /// Finaliza el pedido enviando la información a PostgreSQL
+  static Future<bool> checkout(User? user) async {
+    final res = await checkoutWithDetails(user);
+    return res['success'] == true;
   }
 }

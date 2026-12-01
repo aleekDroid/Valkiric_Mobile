@@ -4,7 +4,7 @@ class Product {
   final String category;
   final double price;
   final String description;
-  bool inStock;
+  int stockQuantity;
   final int discount; 
 
   Product({
@@ -13,9 +13,25 @@ class Product {
     required this.category,
     required this.price,
     required this.description,
-    required this.inStock,
+    this.stockQuantity = 15,
+    bool? inStock,
     this.discount = 0,
-  });
+  }) {
+    if (inStock == false) {
+      stockQuantity = 0;
+    }
+  }
+
+  /// Determina si hay inventario disponible
+  bool get inStock => stockQuantity > 0;
+
+  set inStock(bool value) {
+    if (!value) {
+      stockQuantity = 0;
+    } else if (stockQuantity == 0) {
+      stockQuantity = 15;
+    }
+  }
 
   // Calcula el precio final si tiene oferta activa
   double get finalPrice {

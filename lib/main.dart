@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'config/api_config.dart';
 import 'screens/admin_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
@@ -7,6 +8,7 @@ import 'services/cart_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await ApiConfig.loadSavedBaseUrl();
   await AuthService.loadUserSession();
   await CartService.loadCartFromCache();
   runApp(const ValkiricApp());

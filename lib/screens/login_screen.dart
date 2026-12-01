@@ -109,12 +109,14 @@ class _LoginScreenState extends State<LoginScreen> {
               backgroundColor: const Color(0xFFC5A059),
               foregroundColor: Colors.black,
             ),
-            onPressed: () {
-              ApiConfig.setCustomBaseUrl(controller.text.trim());
-              Navigator.pop(context);
-              ScaffoldMessenger.of(context).showSnackBar(
+            onPressed: () async {
+              final nav = Navigator.of(context);
+              final messenger = ScaffoldMessenger.of(context);
+              await ApiConfig.setCustomBaseUrl(controller.text.trim());
+              nav.pop();
+              messenger.showSnackBar(
                 SnackBar(
-                  content: Text('Servidor actualizado a: ${ApiConfig.baseUrl}'),
+                  content: Text('Servidor guardado: ${ApiConfig.baseUrl}'),
                   backgroundColor: Colors.green,
                 ),
               );

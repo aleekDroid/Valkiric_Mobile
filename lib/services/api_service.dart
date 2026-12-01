@@ -100,6 +100,7 @@ class ApiService {
             price: (json['price'] as num).toDouble(),
             discount: json['discount'] ?? 0,
             description: json['description'] ?? '',
+            stockQuantity: json['stockQuantity'] ?? (json['inStock'] == false ? 0 : 15),
             inStock: json['inStock'] ?? true,
           );
         }).toList();
@@ -110,8 +111,33 @@ class ApiService {
     return null;
   }
 
-  /// Guarda la orden realizada en PostgreSQL con soporte para HTTP 201 e Idempotencia (DEF-03 & DEF-05)
-  static Future<bool> sendOrderToDb({
+  /// Actualiza la información y el stock de un producto en la base de datos PostgreSQL
+  static Future<bool> updateProductInDb(Product product) async {
+    try {
+      final url = Uri.parse('${ApiConfig.baseUrl}/products/${product.id}');
+      final response = await http.put(
+        url,
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'name': product.name,
+          'price': product.price,
+          'discount': product.discount,
+          'description': product.description,
+          'stockQuantity': product.stockQuantity,
+          'inStock': product.inStock,
+        }),
+      ).timeout(const Duration(seconds: 4));
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        return data['success'] == true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  /// Guarda la orden realizada en PostgreSQL retornando detalles del pedido (Order ID, estado, etc.)
+  static Future<Map<String, dynamic>> sendOrderToDbDetailed({
     required int? userId,
     required String userEmail,
     required List<Map<String, dynamic>> items,
@@ -139,9 +165,33 @@ class ApiService {
 
       if (response.statusCode == 200 || response.statusCode == 201) {
         final data = jsonDecode(response.body);
-        return data['success'] == true;
+        return {
+          'success': data['success'] == true,
+          'orderId': data['orderId'],
+          'message': data['message'] ?? 'Pedido registrado',
+        };
       }
-    } catch (_) {}
-    return false;
+    } catch (e) {
+      return {'success': false, 'message': e.toString()};
+    }
+    return {'success': false, 'message': 'Respuesta inválida'};
+  }
+
+  /// Guarda la orden realizada en PostgreSQL con soporte para HTTP 201 e Idempotencia (DEF-03 & DEF-05)
+  static Future<bool> sendOrderToDb({
+    required int? userId,
+    required String userEmail,
+    required List<Map<String, dynamic>> items,
+    required double totalAmount,
+    String? idempotencyKey,
+  }) async {
+    final result = await sendOrderToDbDetailed(
+      userId: userId,
+      userEmail: userEmail,
+      items: items,
+      totalAmount: totalAmount,
+      idempotencyKey: idempotencyKey,
+    );
+    return result['success'] == true;
   }
 }
